@@ -2,6 +2,17 @@
 
 Instant file search for Android, inspired by Everything on Windows, plus a small PC app that shares one folder with your phone over Wi-Fi, paired with a QR code.
 
+## Screenshots
+
+<p>
+  <img src="docs/screenshots/mobile-home.png" width="200" alt="Home screen with storage card, folders and starred files" />
+  <img src="docs/screenshots/mobile-search.png" width="200" alt="Instant search for holiday ext:mp4" />
+  <img src="docs/screenshots/mobile-actions.png" width="200" alt="Long-press menu: open, star, share, rename, move, delete" />
+  <img src="docs/screenshots/mobile-search-dark.png" width="200" alt="Search results in dark mode" />
+</p>
+
+<img src="docs/screenshots/desktop-dashboard.png" width="820" alt="Desktop dashboard with QR code, pairing code, shared folder and paired phones" />
+
 ## Android app (`android/`)
 
 - Finds any file on the phone as you type: the whole storage is indexed once, then searched in memory (a few milliseconds for 30,000+ files).
