@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Everythose</string>
+    <string name="app_name_lower">everythose</string>
+    <string name="search_hint">search files</string>
+    <string name="rescan">rescan</string>
+    <string name="perm_title">allow access\nto all files</string>
+    <string name="perm_body">To find any file instantly, Everythose keeps a list of the file names on this phone. The list stays on the phone and is never uploaded.\n\nOn the next screen, turn on \"Allow access to manage all files\".</string>
+    <string name="perm_button">open settings  \u2192</string>
+    <string name="scope_phone">phone</string>
+    <string name="scope_pc">pc</string>
+    <string name="scope_all">all</string>
+    <string name="connect_pc">connect pc</string>
+    <string name="new_folder">new folder</string>
+    <string name="move_here">move here</string>
+    <string name="pair_title">Connect to a PC</string>
+    <string name="pair_help">Run Everythose Desktop on your PC. Its window shows the address and a 6-digit code. The phone must be on the same Wi-Fi.</string>
+    <string name="pair_address_hint">PC address, e.g. 192.168.1.20:8787</string>
+    <string name="pair_code_hint">6-digit code</string>
+    <string name="pair_connect">Connect</string>
+    <string name="cancel">cancel</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="close">Close</string>
+</resources>

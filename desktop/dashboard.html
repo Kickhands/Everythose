@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Everythose Desktop</title>
+<style>
+  :root {
+    --bg: #f4f5f8; --card: #ffffff; --text: #1b1d23; --muted: #646a78; --line: #e3e5eb;
+    --accent: #2f5bd8; --accent-text: #ffffff; --danger: #c4372f; --ok: #1f8a4c; --warn: #b26a00;
+    --code-bg: #eef2fd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121418; --card: #1b1e24; --text: #eceef3; --muted: #9aa1b0; --line: #2b2f37;
+      --accent: #6d8ff0; --accent-text: #0d1020; --danger: #ef6b62; --ok: #4cc283; --warn: #e7a443;
+      --code-bg: #212842;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 16px 48px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  header h1 { font-size: 22px; margin: 0; font-weight: 650; }
+  .pill { margin-left: auto; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .pill.on { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .pill.off { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .pair { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+  .qr { width: 160px; height: 160px; border-radius: 10px; background: #fff; padding: 6px; border: 1px solid var(--line); }
+  .code { font: 600 34px/1.1 "Cascadia Mono", Consolas, monospace; letter-spacing: .12em; background: var(--code-bg); padding: 8px 14px; border-radius: 10px; display: inline-block; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .addr { font-family: "Cascadia Mono", Consolas, monospace; font-size: 14px; }
+  .folder { word-break: break-all; font-family: "Cascadia Mono", Consolas, monospace; font-size: 13px; margin: 4px 0 12px; }
+  button {
+    font: inherit; font-size: 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); padding: 7px 14px; cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  button.danger { color: var(--danger); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li.dev { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  li.dev:first-child { border-top: 0; }
+  li.dev .name { font-weight: 600; }
+  li.dev .grow { flex: 1; min-width: 0; }
+  .full { grid-column: 1 / -1; }
+  .steps { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Everythose Desktop</h1>
+    <span id="status" class="pill on">Sharing</span>
+  </header>
+
+  <div class="grid">
+    <section class="card full">
+      <h2>Connect a phone</h2>
+      <div class="pair">
+        <img id="qr" class="qr" alt="Pairing QR code">
+        <div>
+          <div class="muted">Pairing code</div>
+          <div id="code" class="code">······</div>
+          <div class="muted" id="expires" style="margin-top:6px"></div>
+          <div style="margin-top:12px" class="muted">Phone address</div>
+          <div id="addrs" class="addr"></div>
+          <div class="row" style="margin-top:12px"><button id="newcode">New code</button></div>
+        </div>
+      </div>
+      <ol class="steps" style="margin-top:16px">
+        <li>Connect the phone to the same Wi-Fi as this PC.</li>
+        <li>Scan the QR code with the phone camera, or in the Everythose app tap <b>Connect PC</b> and type the address and code.</li>
+        <li>A code works once and expires after 10 minutes.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Shared folder</h2>
+      <div id="folder" class="folder"></div>
+      <div class="muted" id="files"></div>
+      <div class="row" style="margin-top:12px"><button id="open">Open folder</button></div>
+    </section>
+
+    <section class="card">
+      <h2>Sharing</h2>
+      <p class="muted" style="margin-top:0">Pausing blocks all phones right away, including downloads in progress.</p>
+      <button id="pause" class="primary">Pause sharing</button>
+    </section>
+
+    <section class="card full">
+      <h2>Paired phones</h2>
+      <ul id="devices"></ul>
+      <p id="nodevices" class="muted" style="margin:0">No phones paired yet.</p>
+    </section>
+  </div>
+</main>
+<script>
+  let state = null;
+  let qrCode = "";
+
+  async function post(path, body) {
+    const r = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Everythose": "1" },
+      body: JSON.stringify(body || {}),
+    });
+    if (!r.ok) alert("Something went wrong: " + (await r.text()));
+    await refresh();
+  }
+
+  function ago(ms) {
+    const s = Math.round((Date.now() - ms) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return new Date(ms).toLocaleDateString();
+  }
+
+  function render() {
+    const s = state;
+    document.getElementById("status").textContent = s.paused ? "Paused" : "Sharing";
+    document.getElementById("status").className = "pill " + (s.paused ? "off" : "on");
+    document.getElementById("code").textContent = s.code;
+    const m = Math.max(0, Math.floor(s.expiresIn / 60)), sec = Math.max(0, s.expiresIn % 60);
+    document.getElementById("expires").textContent = "Expires in " + m + ":" + String(sec).padStart(2, "0");
+    document.getElementById("addrs").textContent = s.addresses.length
+      ? s.addresses.map(a => a + ":" + s.port).join("   ")
+      : "No network found. Connect this PC to Wi-Fi.";
+    if (qrCode !== s.code) {
+      qrCode = s.code;
+      document.getElementById("qr").src = "/admin/qr.png?c=" + encodeURIComponent(s.code);
+    }
+    document.getElementById("folder").textContent = s.folder;
+    document.getElementById("files").textContent = s.files.toLocaleString() + " files and folders shared";
+    const pause = document.getElementById("pause");
+    pause.textContent = s.paused ? "Resume sharing" : "Pause sharing";
+
+    const list = document.getElementById("devices");
+    list.replaceChildren();
+    for (const d of s.devices) {
+      const li = document.createElement("li");
+      li.className = "dev";
+      const grow = document.createElement("div");
+      grow.className = "grow";
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = "📱 " + d.name;
+      const meta = document.createElement("div");
+      meta.className = "muted";
+      meta.textContent = "Paired " + new Date(d.created).toLocaleDateString() + " · last seen " + ago(d.lastSeen);
+      grow.append(name, meta);
+      const btn = document.createElement("button");
+      btn.className = "danger";
+      btn.textContent = "Remove";
+      btn.onclick = () => { if (confirm("Remove " + d.name + "? It will need a new code to connect again.")) post("/admin/revoke", { id: d.id }); };
+      li.append(grow, btn);
+      list.append(li);
+    }
+    document.getElementById("nodevices").style.display = s.devices.length ? "none" : "block";
+  }
+
+  async function refresh() {
+    try {
+      const r = await fetch("/admin/state", { cache: "no-store" });
+      state = await r.json();
+      render();
+    } catch (e) {
+      document.getElementById("status").textContent = "Not running";
+      document.getElementById("status").className = "pill off";
+    }
+  }
+
+  document.getElementById("newcode").onclick = () => post("/admin/newcode");
+  document.getElementById("open").onclick = () => post("/admin/openfolder");
+  document.getElementById("pause").onclick = () => post("/admin/pause", { paused: !state.paused });
+  refresh();
+  setInterval(refresh, 2000);
+</script>
+</body>
+</html>

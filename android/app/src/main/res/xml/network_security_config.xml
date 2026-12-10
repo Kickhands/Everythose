@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Everythose Desktop serves plain HTTP on the home network, at whatever address the PC has,
+     so cleartext must be allowed. Treat the Wi-Fi as the trust boundary (no public Wi-Fi). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

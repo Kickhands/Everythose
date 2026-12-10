@@ -1,0 +1,40 @@
+# Everythose
+
+Instant file search for Android, inspired by Everything on Windows, plus a small PC app that shares one folder with your phone over Wi-Fi, paired with a QR code.
+
+## Android app (`android/`)
+
+- Finds any file on the phone as you type: the whole storage is indexed once, then searched in memory (a few milliseconds for 30,000+ files).
+- Search filters: `ext:pdf`, `size:>10mb`, `folder:`, `file:`, `"exact phrase"`, `!exclude`, `/part/of/path`, `hidden:`.
+- Light file manager: browse folders, open, share, rename, move, new folder, delete (always asks first), star files.
+- Home screen with storage usage, folder shortcuts, starred and recent files.
+- Black, white and grey design that follows the phone's light/dark mode.
+- Tiny: about 130 KB, no libraries beyond the Android framework. Android 11 or newer.
+
+Build:
+
+```powershell
+cd android
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew.bat assembleRelease
+```
+
+The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
+
+## PC app (`desktop/`)
+
+- Shares one chosen folder with paired phones, read-only.
+- Pair by scanning a QR code or typing the address and a 6-digit code (one-time, expires after 10 minutes).
+- Phones can search, browse, download, and stream video and audio with seeking.
+- Pause sharing or remove a phone at any time from the dashboard in your browser.
+- One Go executable, no installer.
+
+Build and run:
+
+```powershell
+cd desktop
+go build -o everythose-desktop.exe .
+.\everythose-desktop.exe -folder "D:\Shared"
+```
+
+Allow it on **Private networks** when Windows asks about the firewall. The phone and PC must be on the same Wi-Fi.

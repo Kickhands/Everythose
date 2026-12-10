@@ -1,0 +1,21 @@
+# Android build output and local machine settings
+android/.gradle/
+android/.kotlin/
+android/.idea/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+
+# Built apps (publish these as release files instead)
+*.apk
+*.aab
+*.exe
+
+# Signing keys
+*.jks
+*.keystore
+
+# OS clutter
+.DS_Store
+Thumbs.db

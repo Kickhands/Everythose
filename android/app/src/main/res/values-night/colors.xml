@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only black, white and greys. Dark mode, true black. -->
+    <color name="bg">#000000</color>
+    <color name="fg">#EDEDED</color>
+    <color name="muted">#7C7C7C</color>
+    <color name="line">#2A2A2A</color>
+    <color name="surface">#141414</color>
+    <color name="card">#1C1C1C</color>
+    <color name="on_card">#EDEDED</color>
+    <color name="card_muted">#7C7C7C</color>
+    <color name="press">#1FFFFFFF</color>
+    <color name="select">#40FFFFFF</color>
+</resources>
