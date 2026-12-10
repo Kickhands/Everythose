@@ -2,6 +2,15 @@
 
 Instant file search for Android, inspired by Everything on Windows, plus a small PC app that shares one folder with your phone over Wi-Fi, paired with a QR code.
 
+## Download
+
+Get the latest version from the **[Releases page](https://github.com/Kickhands/Everythose/releases/latest)**:
+
+- **`Everythose.apk`**: the phone app (Android 11 or newer). Open it on your phone to install.
+- **`everythose-desktop.exe`**: the PC app for Windows. No installer, just run it.
+
+Install steps are on the release page.
+
 ## Screenshots
 
 <p>
