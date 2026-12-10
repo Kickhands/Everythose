@@ -37,27 +37,43 @@ object FileOps {
         return dest
     }
 
-    fun move(path: String, destDir: String): File {
+    /** Moves [path] into [destDir], keeping its name, or using [name] when given. */
+    fun move(path: String, destDir: String, name: String? = null): File {
         val src = File(path)
         val dir = File(destDir)
+        if (!src.exists()) throw IOException("\"${src.name}\" no longer exists")
         if (!dir.isDirectory) throw IOException("That folder no longer exists")
-        if (src.parentFile?.canonicalPath == dir.canonicalPath) throw IOException("It's already in this folder")
+        if (src.parentFile?.canonicalPath == dir.canonicalPath && name == null) throw IOException("It's already in this folder")
         if (src.isDirectory) {
             val s = src.canonicalPath
             val d = dir.canonicalPath
             if (d == s || d.startsWith("$s/")) throw IOException("A folder can't be moved into itself")
         }
-        val dest = File(dir, src.name)
-        if (dest.exists()) throw IOException("\"${src.name}\" already exists in that folder")
+        val dest = File(dir, name ?: src.name)
+        if (dest.exists()) throw IOException("\"${dest.name}\" already exists in that folder")
         try {
-            // Same storage: an instant rename. Files across storages are copied, then removed.
+            // Same storage: an instant rename. A single file across storages is copied, then removed.
             Files.move(src.toPath(), dest.toPath())
         } catch (_: DirectoryNotEmptyException) {
-            throw IOException("Moving folders between phone storage and SD card isn't supported yet")
+            // A folder with files, across storages (phone ↔ SD card ↔ secret folder): copy all, then remove.
+            copyThenDelete(src, dest)
         } catch (e: java.nio.file.FileSystemException) {
             throw IOException("Couldn't move \"${src.name}\"")
         }
         return dest
+    }
+
+    private fun copyThenDelete(src: File, dest: File) {
+        val copied = try {
+            src.copyRecursively(dest, overwrite = false)
+        } catch (e: Exception) {
+            false
+        }
+        if (!copied) {
+            dest.deleteRecursively() // don't leave half a copy behind; the original is untouched
+            throw IOException("Couldn't move \"${src.name}\" (not enough space?)")
+        }
+        if (!src.deleteRecursively()) throw IOException("Copied \"${src.name}\", but couldn't remove the original")
     }
 
     fun newFolder(parent: String, name: String): File {

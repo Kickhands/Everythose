@@ -27,6 +27,7 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
@@ -53,6 +54,9 @@ class MainActivity : Activity() {
         const val LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
         /** Location prefix for the connected PC's folder tree: "pc:" is its root, "pc:/Videos" a folder. */
         const val PC = "pc:"
+        /** Marker for the secret folder's card on the home screen. */
+        const val SECRET = "secret:"
+        const val SECRET_GRACE_MS = 2 * 60 * 1000L
         val searcher = Executors.newSingleThreadExecutor()
         val files = Executors.newFixedThreadPool(2)
         val generation = AtomicInteger()
@@ -90,6 +94,11 @@ class MainActivity : Activity() {
     /** A local file or folder being moved, while the user picks where to put it. */
     private var moving: String? = null
 
+    /** The secret folder's path (inside this app's private storage). */
+    private lateinit var secretPath: String
+    private var leftForSecretFile = false
+    private var stoppedAt = 0L
+
     private val backCallback = OnBackInvokedCallback { goBack() }
     private var backRegistered = false
 
@@ -105,6 +114,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         Remote.init(this)
         Stars.init(this)
+        secretPath = Secret.dir(this).path
 
         query = findViewById(R.id.query)
         status = findViewById(R.id.status)
@@ -194,6 +204,21 @@ class MainActivity : Activity() {
         main.removeCallbacks(poll)
     }
 
+    override fun onStart() {
+        super.onStart()
+        // The secret folder locks whenever the app leaves the screen, except for a short
+        // trip to another app to view one of its files.
+        if (Secret.unlocked && (!leftForSecretFile || System.currentTimeMillis() - stoppedAt > SECRET_GRACE_MS)) {
+            Secret.unlocked = false
+        }
+        leftForSecretFile = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        stoppedAt = System.currentTimeMillis()
+    }
+
     private fun askForAllFilesAccess() {
         val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
         try {
@@ -217,6 +242,13 @@ class MainActivity : Activity() {
             if (loc?.startsWith(PC) == true) loc = null
         }
         if (Remote.server == null && loc?.startsWith(PC) == true) loc = null
+        // Secret folder: never shown while locked; locks as soon as you leave it.
+        val inSecret = isSecret(loc)
+        if (inSecret && !Secret.unlocked) loc = null
+        if (!isSecret(loc)) Secret.unlocked = false
+        // No screenshots or app-switcher previews while the secret folder is on screen.
+        if (isSecret(loc)) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
         for ((s, v) in scopeViews) v.isSelected = s == scope
         val server = Remote.server
@@ -251,8 +283,11 @@ class MainActivity : Activity() {
         if (searching) runSearch() else browse()
     }
 
+    private fun isSecret(path: String?) = path != null && (path == secretPath || path.startsWith("$secretPath/"))
+
     private fun placeLabel(l: String?): String = when {
         l == null -> "everything"
+        isSecret(l) -> ("secret" + l.removePrefix(secretPath)).replace("/", " / ")
         l.startsWith(PC) -> Format.remotePlace(l.removePrefix(PC), Remote.server?.name?.lowercase() ?: "pc")
         else -> Format.place(l)
     }
@@ -315,6 +350,15 @@ class MainActivity : Activity() {
                 },
                 PC,
             )
+        }
+        if (scope != Scope.PC) {
+            val n = Secret.itemCount(this)
+            val detail = when {
+                !Secret.hasPin(this) -> "set up"
+                n == 1 -> "locked · 1 item"
+                else -> "locked · ${Format.count(n)} items"
+            }
+            out += Home.Folder("secret", detail, SECRET, locked = true)
         }
         val root = vols.firstOrNull()?.first
         if (root != null) for (name in listOf("Download", "Documents", "DCIM", "Pictures", "Movies", "Music")) {
@@ -423,9 +467,9 @@ class MainActivity : Activity() {
                 background = getDrawable(R.drawable.card_light)
                 foreground = ripple()
                 setPadding(dp(16), dp(16), dp(16), dp(16))
-                setOnClickListener { loc = f.loc; refresh() }
+                setOnClickListener { if (f.loc == SECRET) openSecret() else { loc = f.loc; refresh() } }
             }
-            card.addView(ImageView(this).apply { setImageResource(R.drawable.ic_folder) },
+            card.addView(ImageView(this).apply { setImageResource(if (f.locked) R.drawable.ic_lock else R.drawable.ic_folder) },
                 LinearLayout.LayoutParams(dp(26), dp(26)))
             card.addView(TextView(this).apply {
                 text = f.label; setTextColor(getColor(R.color.fg)); textSize = 15f
@@ -488,7 +532,7 @@ class MainActivity : Activity() {
             val rel = l.removePrefix(PC)
             if (rel.isEmpty()) null else PC + rel.substringBeforeLast('/', "")
         } else {
-            if (Index.volumes(this).any { it.first.path == l }) null else File(l).parent
+            if (l == secretPath || Index.volumes(this).any { it.first.path == l }) null else File(l).parent
         }
         refresh()
     }
@@ -610,11 +654,16 @@ class MainActivity : Activity() {
             actions += "open" to { if (p.dir) openFolder(p) else openFile(p, false) }
             if (!p.dir) actions += "share" to { openFile(p, true) }
             actions += "rename" to { askRename(p.path) }
-            actions += "move" to { startMove(p.path) }
+            if (isSecret(p.path)) {
+                actions += "move out" to { startMove(p.path) }
+            } else {
+                actions += "move" to { startMove(p.path) }
+                actions += "move to secret" to { moveToSecret(p.path) }
+            }
             actions += "delete" to { askDelete(p.path, p.dir) }
         }
         val key = Stars.keyOf(p.snap, p.i)
-        actions.add(1, (if (Stars.has(key)) "unstar" else "star") to {
+        if (!isSecret(p.path)) actions.add(1, (if (Stars.has(key)) "unstar" else "star") to {
             toast(if (Stars.toggle(key)) "starred" else "unstarred")
             adapter.notifyDataSetChanged()
             refresh()
@@ -701,13 +750,144 @@ class MainActivity : Activity() {
         val dest = loc?.takeIf { isLocalFolder(it) } ?: return
         runFileOp {
             val moved = FileOps.move(src, dest)
-            Stars.moved(src, moved.path)
+            if (isSecret(moved.path)) Stars.removed(src) else Stars.moved(src, moved.path)
             Index.apply(this, listOf(src), listOf(moved))
             FileOps.notifyMedia(this, src, moved.path)
             main.post { moving = null; refresh() }
             "moved"
         }
     }
+
+    // ---------- secret folder ----------
+
+    /** Moves a phone file or folder into the secret folder (setting up a PIN first if needed). */
+    private fun moveToSecret(path: String) {
+        withSecretPin {
+            runFileOp {
+                val dir = Secret.dir(this)
+                val name = FileOps.uniqueFile(dir, File(path).name).name
+                FileOps.move(path, dir.path, name)
+                Stars.removed(path)
+                Index.apply(this, listOf(path), emptyList())
+                FileOps.notifyMedia(this, path) // so gallery apps drop it too
+                "moved to secret"
+            }
+        }
+    }
+
+    /** The secret card: ask for the PIN (or create one), then show the folder. */
+    private fun openSecret() {
+        val show = { Secret.unlocked = true; loc = secretPath; if (query.text.isNotEmpty()) query.setText("") else refresh() }
+        if (!Secret.hasPin(this)) { setupPin(show); return }
+        if (Secret.unlocked) { show(); return }
+        pinDialog(
+            "secret folder", "enter your pin",
+            neutral = "forgot pin" to { askResetSecret() },
+        ) { pin, dialog, input ->
+            files.execute {
+                val r = Secret.check(this, pin)
+                main.post {
+                    when (r) {
+                        is Secret.Check.Ok -> { dialog.dismiss(); show() }
+                        is Secret.Check.Wrong -> {
+                            input.setText("")
+                            input.error = if (r.triesBeforeWait > 1) "wrong pin · ${r.triesBeforeWait} tries left"
+                                else if (r.triesBeforeWait == 1) "wrong pin · 1 try left" else "wrong pin"
+                        }
+                        is Secret.Check.Wait -> {
+                            input.setText("")
+                            input.error = "too many tries · wait ${waitText(r.seconds)}"
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Runs [action] once a PIN exists, asking the user to create one first if needed. */
+    private fun withSecretPin(action: () -> Unit) {
+        if (Secret.hasPin(this)) action() else setupPin { Secret.unlocked = false; action() }
+    }
+
+    private fun setupPin(onDone: () -> Unit) {
+        pinDialog(
+            "create a pin",
+            "6 digits to open the secret folder.\n\nIf you forget it, the only way back in is to delete " +
+                "everything in the secret folder. Its files are also deleted if you uninstall Everythose.",
+        ) { first, d1, _ ->
+            d1.dismiss()
+            pinDialog("confirm pin", "type the same 6 digits again") { second, d2, input ->
+                if (second != first) { input.setText(""); input.error = "doesn't match"; return@pinDialog }
+                d2.dismiss()
+                files.execute {
+                    Secret.setPin(this, first)
+                    main.post { toast("pin set"); onDone() }
+                }
+            }
+        }
+    }
+
+    private fun askResetSecret() {
+        val n = Secret.itemCount(this)
+        AlertDialog.Builder(this)
+            .setTitle("delete the secret folder?")
+            .setMessage(
+                (if (n == 0) "It's empty. " else "The ${Format.count(n)} items in it will be deleted. ") +
+                    "This can't be undone. Then you can create a new pin."
+            )
+            .setPositiveButton("delete") { _, _ ->
+                runFileOp { Secret.reset(this); "secret folder deleted" }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** A 6-digit PIN box. [onPin] runs when 6 digits are typed (or ok is tapped). */
+    private fun pinDialog(
+        title: String,
+        message: String,
+        neutral: Pair<String, () -> Unit>? = null,
+        onPin: (String, AlertDialog, EditText) -> Unit,
+    ) {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            gravity = Gravity.CENTER
+            textSize = 28f
+            letterSpacing = 0.5f
+            setSingleLine()
+        }
+        val box = android.widget.FrameLayout(this).apply {
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(input)
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setView(box)
+            .setPositiveButton("ok", null)
+            .setNegativeButton(R.string.cancel, null)
+        if (neutral != null) builder.setNeutralButton(neutral.first) { _, _ -> neutral.second() }
+        val dialog = builder.create()
+        val submit = {
+            val pin = input.text.toString()
+            if (Secret.isValidPin(pin)) onPin(pin, dialog, input) else input.error = "6 digits"
+        }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { if (s?.length == 6) submit() }
+        })
+        dialog.setOnShowListener {
+            input.requestFocus()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { submit() }
+        }
+        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+    }
+
+    private fun waitText(seconds: Long) = if (seconds < 60) "${seconds}s" else "${(seconds + 59) / 60} min"
 
     /** Copies a PC file into the phone's Download folder. */
     private fun saveToPhone(remotePath: String, name: String) {
@@ -783,6 +963,7 @@ class MainActivity : Activity() {
     // ---------- open / share ----------
 
     private fun openLocal(path: String, name: String, share: Boolean) {
+        if (isSecret(path)) leftForSecretFile = true
         val uri = FilesProvider.uriFor(this, path)
         val mime = FilesProvider.mimeOf(path)
         if (share) {

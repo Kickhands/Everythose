@@ -80,8 +80,10 @@ object Index {
                 for (r in addRoots) if (p == r.path || p.startsWith(r.path + "/")) continue@outer
                 items.add(Scanner.Item(p, old.names[i], old.sizes[i], old.mtimes[i], old.dirs[i]))
             }
+            val private = app.filesDir.path + "/"
             for (f in addRoots) {
-                if (!f.exists()) continue
+                // Never index anything in the app's own storage (that's where the secret folder lives).
+                if (!f.exists() || f.path.startsWith(private)) continue
                 items.add(Scanner.itemOf(f))
                 if (f.isDirectory) items.addAll(Scanner.scan(listOf(f)))
             }

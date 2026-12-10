@@ -27,6 +27,7 @@ Install steps are on the release page.
 - Finds any file on the phone as you type: the whole storage is indexed once, then searched in memory (a few milliseconds for 30,000+ files).
 - Search filters: `ext:pdf`, `size:>10mb`, `folder:`, `file:`, `"exact phrase"`, `!exclude`, `/part/of/path`, `hidden:`.
 - Light file manager: browse folders, open, share, rename, move, new folder, delete (always asks first), star files.
+- Secret folder: move files into it and open it with a 6-digit PIN. It lives in the app's private storage, so other apps and file managers can't see it, and it never shows up in search. Screenshots are blocked while it's open.
 - Home screen with storage usage, folder shortcuts, starred and recent files.
 - Black, white and grey design that follows the phone's light/dark mode.
 - Tiny: about 130 KB, no libraries beyond the Android framework. Android 11 or newer.

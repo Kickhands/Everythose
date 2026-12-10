@@ -6,7 +6,7 @@ import java.util.PriorityQueue
 /** Numbers for the home screen, computed from the file list already in memory (no extra disk scan). */
 object Home {
     class Category(val name: String) { var bytes = 0L; var count = 0 }
-    class Folder(val label: String, val detail: String, val loc: String)
+    class Folder(val label: String, val detail: String, val loc: String, val locked: Boolean = false)
     class Stats(
         val used: Long,
         val total: Long,
