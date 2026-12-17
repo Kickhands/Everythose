@@ -57,6 +57,7 @@ class MainActivity : Activity() {
         /** Marker for the secret folder's card on the home screen. */
         const val SECRET = "secret:"
         const val SECRET_GRACE_MS = 2 * 60 * 1000L
+        const val SOURCE_URL = "https://github.com/Kickhands/Everythose"
         val searcher = Executors.newSingleThreadExecutor()
         val files = Executors.newFixedThreadPool(2)
         val generation = AtomicInteger()
@@ -774,10 +775,23 @@ class MainActivity : Activity() {
 
     private fun showSettings() {
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
-        val items = arrayOf("theme  ·  ${Theme.label(Theme.get(this))}", "version  ·  $version")
+        val items = arrayOf(
+            "theme  ·  ${Theme.label(Theme.get(this))}",
+            "source code  ·  github  ↗",
+            "version  ·  $version",
+        )
         AlertDialog.Builder(this)
             .setTitle("settings")
-            .setItems(items) { _, which -> if (which == 0) askTheme() }
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> askTheme()
+                    1 -> try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL)))
+                    } catch (_: ActivityNotFoundException) {
+                        toast("no browser found")
+                    }
+                }
+            }
             .setNegativeButton("close", null)
             .show()
     }
