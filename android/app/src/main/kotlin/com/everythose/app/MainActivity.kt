@@ -109,6 +109,17 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Applies the theme chosen in settings (system / light / dark) before any view is made. */
+    override fun attachBaseContext(newBase: Context) {
+        val mode = Theme.get(newBase)
+        if (mode == Theme.SYSTEM) return super.attachBaseContext(newBase)
+        val cfg = android.content.res.Configuration(newBase.resources.configuration)
+        val night = if (mode == Theme.DARK) android.content.res.Configuration.UI_MODE_NIGHT_YES
+            else android.content.res.Configuration.UI_MODE_NIGHT_NO
+        cfg.uiMode = (cfg.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        super.attachBaseContext(newBase.createConfigurationContext(cfg))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -168,6 +179,7 @@ class MainActivity : Activity() {
             refresh()
         }
 
+        findViewById<View>(R.id.settings_button).setOnClickListener { showSettings() }
         rescanButton.setOnClickListener { Index.rescan(this) }
         pcButton.setOnClickListener { if (Remote.server == null) showPairDialog() else showPcDialog() }
         pathView.setOnClickListener { if (query.text.isEmpty()) up() }
@@ -756,6 +768,34 @@ class MainActivity : Activity() {
             main.post { moving = null; refresh() }
             "moved"
         }
+    }
+
+    // ---------- settings ----------
+
+    private fun showSettings() {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val items = arrayOf("theme  ·  ${Theme.label(Theme.get(this))}", "version  ·  $version")
+        AlertDialog.Builder(this)
+            .setTitle("settings")
+            .setItems(items) { _, which -> if (which == 0) askTheme() }
+            .setNegativeButton("close", null)
+            .show()
+    }
+
+    private fun askTheme() {
+        val modes = arrayOf(Theme.SYSTEM, Theme.LIGHT, Theme.DARK)
+        val current = modes.indexOf(Theme.get(this))
+        AlertDialog.Builder(this)
+            .setTitle("theme")
+            .setSingleChoiceItems(modes.map { Theme.label(it) }.toTypedArray(), current) { d, which ->
+                d.dismiss()
+                if (which != current) {
+                    Theme.set(this, modes[which])
+                    recreate()
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     // ---------- secret folder ----------
