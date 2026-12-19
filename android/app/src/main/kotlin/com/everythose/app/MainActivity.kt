@@ -99,6 +99,7 @@ class MainActivity : Activity() {
     private lateinit var secretPath: String
     private var leftForSecretFile = false
     private var stoppedAt = 0L
+    private var pendingUpdate: Updater.Release? = null
 
     private val backCallback = OnBackInvokedCallback { goBack() }
     private var backRegistered = false
@@ -125,6 +126,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         Remote.init(this)
+        Updater.noteStarted(this)?.let { toast("updated to $it"); Updater.cleanup(this) }
+        if (savedInstanceState == null && Updater.dueForAutoCheck(this)) checkForUpdate(manual = false)
         Stars.init(this)
         secretPath = Secret.dir(this).path
 
@@ -201,6 +204,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Back from "Install unknown apps" settings: carry on with the update if it was allowed.
+        pendingUpdate?.let { if (packageManager.canRequestPackageInstalls()) { pendingUpdate = null; startUpdate(it) } }
         Remote.onChanged = { refresh() }
         main.post(poll)
         if (Environment.isExternalStorageManager()) {
@@ -777,6 +782,7 @@ class MainActivity : Activity() {
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
         val items = arrayOf(
             "theme  ·  ${Theme.label(Theme.get(this))}",
+            "check for updates",
             "source code  ·  github  ↗",
             "version  ·  $version",
         )
@@ -785,7 +791,8 @@ class MainActivity : Activity() {
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> askTheme()
-                    1 -> try {
+                    1 -> checkForUpdate(manual = true)
+                    2 -> try {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL)))
                     } catch (_: ActivityNotFoundException) {
                         toast("no browser found")
@@ -810,6 +817,86 @@ class MainActivity : Activity() {
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
+    }
+
+    // ---------- updates ----------
+
+    /** Asks GitHub for a newer release. Automatic checks stay quiet unless there is one. */
+    private fun checkForUpdate(manual: Boolean) {
+        if (manual) toast("checking for updates…")
+        files.execute {
+            val result = runCatching { Updater.check(this) }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val r = result.getOrNull()
+                when {
+                    result.isFailure -> if (manual) toast("couldn't check for updates · ${result.exceptionOrNull()?.message ?: "no connection"}")
+                    r == null -> if (manual) toast("you're up to date · ${Updater.current(this)}")
+                    !manual && Updater.skipped(this, r.version) -> {}
+                    else -> showUpdate(r, manual)
+                }
+            }
+        }
+    }
+
+    private fun showUpdate(r: Updater.Release, manual: Boolean) {
+        val notes = r.notes.lineSequence()
+            .map { it.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().replace("**", "").replace("`", "") }
+            .filter { it.isNotEmpty() && !it.startsWith("|") }
+            .joinToString("\n")
+            .let { if (it.length > 500) it.take(500).trimEnd() + "…" else it }
+        val size = if (r.size > 0) "  ·  ${Format.size(r.size)}" else ""
+        val b = AlertDialog.Builder(this)
+            .setTitle("update available")
+            .setMessage("version ${r.version}$size\nyou have ${Updater.current(this)}" + if (notes.isNotEmpty()) "\n\n$notes" else "")
+            .setPositiveButton("update") { _, _ -> startUpdate(r) }
+            .setNegativeButton("later", null)
+        if (!manual) b.setNeutralButton("skip this version") { _, _ -> Updater.skip(this, r.version) }
+        b.show()
+    }
+
+    /** Downloads the new APK, then hands it to Android's installer, which updates in place. */
+    private fun startUpdate(r: Updater.Release) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            AlertDialog.Builder(this)
+                .setTitle("allow updates")
+                .setMessage("Android needs your OK once to let Everythose install its own updates. " +
+                    "Turn on \"Allow from this source\", then come back.")
+                .setPositiveButton("open settings") { _, _ ->
+                    pendingUpdate = r
+                    startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            return
+        }
+        val progress = AlertDialog.Builder(this)
+            .setTitle("updating")
+            .setMessage("downloading ${r.version}…")
+            .setCancelable(false)
+            .show()
+        files.execute {
+            val result = runCatching {
+                Updater.download(this, r) { pct ->
+                    if (pct >= 0) main.post { progress.setMessage("downloading ${r.version}…  $pct%") }
+                }
+            }
+            main.post {
+                progress.dismiss()
+                val apk = result.getOrElse {
+                    toast("update failed · ${it.message ?: "download error"}")
+                    return@post
+                }
+                val install = Intent(Intent.ACTION_VIEW)
+                    .setDataAndType(FilesProvider.uriFor(this, apk.path), "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try {
+                    startActivity(install)
+                } catch (_: ActivityNotFoundException) {
+                    toast("no installer found")
+                }
+            }
+        }
     }
 
     // ---------- secret folder ----------

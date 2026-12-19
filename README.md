@@ -28,7 +28,8 @@ Install steps are on the release page.
 - Search filters: `ext:pdf`, `size:>10mb`, `folder:`, `file:`, `"exact phrase"`, `!exclude`, `/part/of/path`, `hidden:`.
 - Light file manager: browse folders, open, share, rename, move, new folder, delete (always asks first), star files.
 - Secret folder: move files into it and open it with a 6-digit PIN. It lives in the app's private storage, so other apps and file managers can't see it, and it never shows up in search. Screenshots are blocked while it's open.
-- Settings: choose light, dark, or the same theme as your phone.
+- Settings: choose light, dark, or the same theme as your phone; check for updates; link to the source code.
+- Updates itself: checks GitHub Releases twice a day and installs a new version over the old one (Android asks you to confirm). Your stars, settings and secret folder are kept.
 - Home screen with storage usage, folder shortcuts, starred and recent files.
 - Black, white and grey design that follows the phone's light/dark mode.
 - Tiny: about 130 KB, no libraries beyond the Android framework. Android 11 or newer.
