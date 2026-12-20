@@ -74,10 +74,11 @@ object Index {
         io.execute {
             val old = snapshot
             val items = ArrayList<Scanner.Item>(old.size + 16)
-            outer@ for (i in 0 until old.size) {
+            // Looks up each path and its parents in a set, so thousands of changes at once stay fast.
+            val gone = HashSet(removeRoots).apply { addRoots.forEach { add(it.path) } }
+            for (i in 0 until old.size) {
                 val p = old.paths[i]
-                for (r in removeRoots) if (p == r || p.startsWith("$r/")) continue@outer
-                for (r in addRoots) if (p == r.path || p.startsWith(r.path + "/")) continue@outer
+                if (generateSequence(p) { it.substringBeforeLast('/', "").ifEmpty { null } }.any { it in gone }) continue
                 items.add(Scanner.Item(p, old.names[i], old.sizes[i], old.mtimes[i], old.dirs[i]))
             }
             val private = app.filesDir.path + "/"

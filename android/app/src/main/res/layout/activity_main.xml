@@ -179,6 +179,39 @@
             android:dividerHeight="0dp"
             android:fastScrollEnabled="true" />
 
+        <!-- Selection mode: "3 selected ...... cancel   all   actions" -->
+        <LinearLayout
+            android:id="@+id/select_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/surface"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="12dp"
+            android:paddingVertical="6dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/select_label"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:accessibilityLiveRegion="polite"
+                android:singleLine="true"
+                android:textColor="@color/fg"
+                android:textSize="14sp" />
+
+            <TextView android:id="@+id/select_cancel" style="@style/Action" android:text="@string/cancel" />
+            <TextView android:id="@+id/select_all" style="@style/Action" android:text="@string/select_all" />
+            <TextView
+                android:id="@+id/select_actions"
+                style="@style/Action"
+                android:text="@string/select_actions"
+                android:textColor="@color/fg"
+                android:textStyle="bold" />
+        </LinearLayout>
+
         <!-- Shown while moving: "move notes.pdf ...... cancel   move here" -->
         <LinearLayout
             android:id="@+id/move_bar"

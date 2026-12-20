@@ -31,6 +31,11 @@ object Stars {
         now
     }
 
+    /** Stars or unstars several at once. */
+    fun setAll(keys: Collection<String>, on: Boolean) = synchronized(set) {
+        if (if (on) set.addAll(keys) else set.removeAll(keys.toSet())) save()
+    }
+
     /** After a rename or move: the star (and stars on anything inside a folder) follow the new path. */
     fun moved(old: String, new: String) = synchronized(set) {
         val hit = set.filter { it == old || it.startsWith("$old/") }

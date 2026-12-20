@@ -75,6 +75,8 @@ class MainActivity : Activity() {
     private lateinit var pathView: TextView
     private lateinit var newFolderButton: TextView
     private lateinit var moveBar: View
+    private lateinit var selectBar: View
+    private lateinit var selectLabel: TextView
     private lateinit var moveLabel: TextView
     private lateinit var moveHere: TextView
     private lateinit var scopeViews: Map<Scope, TextView>
@@ -92,8 +94,13 @@ class MainActivity : Activity() {
 
     /** Where the browser is: null = the top list (internal, sd card, pc), a local path, or PC + path. */
     private var loc: String? = null
-    /** A local file or folder being moved, while the user picks where to put it. */
-    private var moving: String? = null
+    /** Local files and folders being moved, while the user picks where to put them. */
+    private var moving: List<String>? = null
+
+    /** Files picked in selection mode, by star key. Empty = not selecting. */
+    private val selected = LinkedHashMap<String, Picked>()
+    /** The place (folder, search, scope) the selection was made in; leaving it ends the selection. */
+    private var selectedIn = ""
 
     /** The secret folder's path (inside this app's private storage). */
     private lateinit var secretPath: String
@@ -141,6 +148,8 @@ class MainActivity : Activity() {
         pathView = findViewById(R.id.path)
         newFolderButton = findViewById(R.id.new_folder)
         moveBar = findViewById(R.id.move_bar)
+        selectBar = findViewById(R.id.select_bar)
+        selectLabel = findViewById(R.id.select_label)
         moveLabel = findViewById(R.id.move_label)
         moveHere = findViewById(R.id.move_here)
         header = findViewById(R.id.header)
@@ -162,9 +171,13 @@ class MainActivity : Activity() {
             WindowInsets.CONSUMED
         }
 
+        adapter.isSelected = { it in selected }
         list.adapter = adapter
         list.setOnItemClickListener { _, _, pos, _ -> tap(pos) }
-        list.setOnItemLongClickListener { _, _, pos, _ -> showActions(pos); true }
+        list.setOnItemLongClickListener { _, _, pos, _ ->
+            if (selected.isNotEmpty()) toggleSelected(pos) else showActions(pos)
+            true
+        }
 
         query.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -190,6 +203,9 @@ class MainActivity : Activity() {
         newFolderButton.setOnClickListener { askNewFolder() }
         moveHere.setOnClickListener { moveHere() }
         findViewById<View>(R.id.move_cancel).setOnClickListener { moving = null; refresh() }
+        findViewById<View>(R.id.select_cancel).setOnClickListener { endSelection() }
+        findViewById<View>(R.id.select_all).setOnClickListener { selectAll() }
+        findViewById<View>(R.id.select_actions).setOnClickListener { showSelectionActions() }
         status.setOnClickListener { Toast.makeText(this, status.contentDescription, Toast.LENGTH_LONG).show() }
         findViewById<View>(R.id.grant).setOnClickListener { askForAllFilesAccess() }
 
@@ -280,10 +296,13 @@ class MainActivity : Activity() {
         permissionPanel.visibility = if (showPermission) View.VISIBLE else View.GONE
         searchPanel.visibility = if (showPermission) View.GONE else View.VISIBLE
 
+        if (selected.isNotEmpty() && selectedIn != placeKey()) selected.clear()
+        updateSelectBar()
+
         val m = moving
         moveBar.visibility = if (m != null) View.VISIBLE else View.GONE
         if (m != null) {
-            moveLabel.text = "move  " + File(m).name
+            moveLabel.text = "move  " + if (m.size == 1) File(m[0]).name else itemCount(m.size)
             moveHere.isEnabled = isLocalFolder(loc)
         }
         query.isEnabled = m == null
@@ -588,6 +607,14 @@ class MainActivity : Activity() {
         // Jump to the top only when the user went somewhere new, not when files changed underneath.
         val scrollToTop = key != lastKey
         lastKey = key
+        if (selected.isNotEmpty()) {
+            // Files that vanished underneath must not stay selected.
+            val shown = HashSet<String>()
+            for (pos in result.hits.indices) shown += Stars.keyOf(result.snapshotAt(pos), result.hits[pos])
+            selected.keys.retainAll(shown)
+            updateSelectBar()
+            updateBackCallback()
+        }
         adapter.result = result
         if (scrollToTop) list.post { list.setSelection(0) }
     }
@@ -638,6 +665,7 @@ class MainActivity : Activity() {
     }
 
     private fun tap(pos: Int) {
+        if (selected.isNotEmpty()) return toggleSelected(pos)
         val p = picked(pos) ?: return
         if (p.dir) openFolder(p) else if (moving == null) openFile(p, share = false)
     }
@@ -656,10 +684,10 @@ class MainActivity : Activity() {
     }
 
     private fun showActions(pos: Int) {
-        picked(pos)?.let { showActionsFor(it, offerShowInFolder = searching) }
+        picked(pos)?.let { showActionsFor(it, offerShowInFolder = searching) { startSelection(pos) } }
     }
 
-    private fun showActionsFor(p: Picked, offerShowInFolder: Boolean) {
+    private fun showActionsFor(p: Picked, offerShowInFolder: Boolean, onSelect: (() -> Unit)? = null) {
         if (moving != null) return
         val actions = ArrayList<Pair<String, () -> Unit>>()
         if (p.remote) {
@@ -673,10 +701,10 @@ class MainActivity : Activity() {
             if (!p.dir) actions += "share" to { openFile(p, true) }
             actions += "rename" to { askRename(p.path) }
             if (isSecret(p.path)) {
-                actions += "move out" to { startMove(p.path) }
+                actions += "move out" to { startMove(listOf(p.path)) }
             } else {
-                actions += "move" to { startMove(p.path) }
-                actions += "move to secret" to { moveToSecret(p.path) }
+                actions += "move" to { startMove(listOf(p.path)) }
+                actions += "move to secret" to { moveToSecret(listOf(p.path)) }
             }
             actions += "delete" to { askDelete(p.path, p.dir) }
         }
@@ -686,6 +714,7 @@ class MainActivity : Activity() {
             adapter.notifyDataSetChanged()
             refresh()
         })
+        if (onSelect != null) actions.add(0, "select" to onSelect)
         if (offerShowInFolder) actions += "show in folder" to {
             loc = if (p.remote) PC + p.path.substringBeforeLast('/', "") else File(p.path).parent
             if (query.text.isNotEmpty()) query.setText("") else refresh()
@@ -694,6 +723,128 @@ class MainActivity : Activity() {
             .setTitle(p.name)
             .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
             .show()
+    }
+
+    // ---------- select several ----------
+
+    private fun itemCount(n: Int) = if (n == 1) "1 item" else "${Format.count(n)} items"
+
+    private fun placeKey() = "$scope\u0000$loc\u0000${query.text}"
+
+    private fun startSelection(pos: Int) {
+        selected.clear()
+        selectedIn = placeKey()
+        // Put the keyboard away: from here on it's all tapping.
+        getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+            .hideSoftInputFromWindow(query.windowToken, 0)
+        toggleSelected(pos)
+    }
+
+    private fun toggleSelected(pos: Int) {
+        val p = picked(pos) ?: return
+        val key = Stars.keyOf(p.snap, p.i)
+        if (selected.remove(key) == null) selected[key] = p
+        selectionChanged()
+    }
+
+    /** Selects everything in the list; a second tap clears it again. */
+    private fun selectAll() {
+        val n = adapter.count
+        if (selected.size == n) return endSelection()
+        for (pos in 0 until n) picked(pos)?.let { selected[Stars.keyOf(it.snap, it.i)] = it }
+        selectionChanged()
+    }
+
+    private fun endSelection() {
+        selected.clear()
+        selectionChanged()
+    }
+
+    private fun selectionChanged() {
+        adapter.notifyDataSetChanged()
+        updateSelectBar()
+        updateBackCallback()
+    }
+
+    private fun updateSelectBar() {
+        selectBar.visibility = if (selected.isEmpty()) View.GONE else View.VISIBLE
+        selectLabel.text = "${Format.count(selected.size)} selected"
+    }
+
+    /** The long-press menu, for everything selected at once. Offers only what works on all of it. */
+    private fun showSelectionActions() {
+        val items = selected.values.toList()
+        if (items.isEmpty()) return
+        val keys = selected.keys.toList()
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        val noFolders = items.none { it.dir }
+        val local = items.none { it.remote }
+        val secret = local && items.all { isSecret(it.path) }
+        // A search can list a folder and also files inside it: acting on the folder covers those.
+        val paths = topMost(items.map { it.path })
+
+        if (!secret) {
+            val allStarred = keys.all { Stars.has(it) }
+            actions += (if (allStarred) "unstar" else "star") to {
+                Stars.setAll(keys, !allStarred)
+                toast("${itemCount(keys.size)} ${if (allStarred) "unstarred" else "starred"}")
+                endSelection()
+            }
+        }
+        if (local) {
+            if (noFolders) actions += "share" to { shareLocal(items.map { it.path }); endSelection() }
+            actions += (if (secret) "move out" else "move") to { endSelection(); startMove(paths) }
+            if (!secret) actions += "move to secret" to { endSelection(); moveToSecret(paths) }
+            actions += "delete" to { askDeleteSeveral(paths) }
+        } else if (noFolders && items.all { it.remote }) {
+            actions += "save to phone" to { endSelection(); saveToPhone(items.map { it.path to it.name }) }
+        }
+        AlertDialog.Builder(this)
+            .setTitle("${Format.count(items.size)} selected")
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+            .show()
+    }
+
+    /** Drops paths that are inside another path in the list. */
+    private fun topMost(paths: List<String>): List<String> {
+        val all = paths.toHashSet()
+        return paths.filter { p -> generateSequence(File(p).parent) { File(it).parent }.none { it in all } }
+    }
+
+    private fun askDeleteSeveral(paths: List<String>) {
+        val inside = paths.sumOf { File(it).walkTopDown().count() - 1 }
+        val extra = if (inside > 0) "This includes ${itemCount(inside)} inside the selected folders. " else ""
+        AlertDialog.Builder(this)
+            .setTitle("delete ${itemCount(paths.size)}?")
+            .setMessage(extra + "This can't be undone.")
+            .setPositiveButton("delete") { _, _ ->
+                endSelection()
+                runFileOp {
+                    forEachItem(paths, "deleted") { path ->
+                        FileOps.delete(path)
+                        Stars.removed(path)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun shareLocal(paths: List<String>) {
+        if (paths.size == 1) return openLocal(paths[0], File(paths[0]).name, share = true)
+        if (paths.any { isSecret(it) }) leftForSecretFile = true
+        val uris = ArrayList(paths.map { FilesProvider.uriFor(this, it) })
+        // One type for all if they match ("image/*" for mixed images), otherwise anything.
+        val mimes = paths.map { FilesProvider.mimeOf(it) }.distinct()
+        val groups = mimes.map { it.substringBefore('/') }.distinct()
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE)
+            .setType(mimes.singleOrNull() ?: groups.singleOrNull()?.let { "$it/*" } ?: "*/*")
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(null, uris[0]).apply {
+            for (u in uris.drop(1)) addItem(ClipData.Item(u))
+        }
+        startActivity(Intent.createChooser(send, itemCount(paths.size)))
     }
 
     // ---------- file actions ----------
@@ -755,25 +906,49 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun startMove(path: String) {
-        moving = path
-        if (searching) query.setText("")
-        if (!isLocalFolder(loc)) loc = File(path).parent
+    private fun startMove(paths: List<String>) {
+        moving = paths
+        if (query.text.isNotEmpty()) query.setText("")
+        if (!isLocalFolder(loc)) loc = File(paths.first()).parent
         refresh()
-        toast("open the folder to move it to, then tap \"move here\"")
+        toast("open the folder to move ${if (paths.size == 1) "it" else "them"} to, then tap \"move here\"")
     }
 
     private fun moveHere() {
         val src = moving ?: return
         val dest = loc?.takeIf { isLocalFolder(it) } ?: return
         runFileOp {
-            val moved = FileOps.move(src, dest)
-            if (isSecret(moved.path)) Stars.removed(src) else Stars.moved(src, moved.path)
-            Index.apply(this, listOf(src), listOf(moved))
-            FileOps.notifyMedia(this, src, moved.path)
+            val added = ArrayList<File>()
+            val msg = forEachItem(src, "moved", added) { path ->
+                val moved = FileOps.move(path, dest)
+                if (isSecret(moved.path)) Stars.removed(path) else Stars.moved(path, moved.path)
+                added += moved
+            }
             main.post { moving = null; refresh() }
-            "moved"
+            msg
         }
+    }
+
+    /**
+     * Runs [op] on each path, carrying on past failures, then updates the index once for everything
+     * that changed. Throws only if nothing worked, so a failed move can be tried in another folder.
+     */
+    private fun forEachItem(paths: List<String>, done: String, added: List<File> = emptyList(), op: (String) -> Unit): String {
+        var firstError: IOException? = null
+        val ok = ArrayList<String>()
+        for (path in paths) try {
+            op(path)
+            ok += path
+        } catch (e: IOException) {
+            if (firstError == null) firstError = e
+        }
+        if (ok.isNotEmpty()) {
+            Index.apply(this, ok, added)
+            FileOps.notifyMedia(this, *(ok + added.map { it.path }).toTypedArray())
+        }
+        val error = firstError ?: return if (paths.size == 1) done else "${itemCount(ok.size)} $done"
+        if (ok.isEmpty()) throw error
+        return "${itemCount(ok.size)} $done  ·  ${paths.size - ok.size} failed: ${error.message}"
     }
 
     // ---------- settings ----------
@@ -901,17 +1076,15 @@ class MainActivity : Activity() {
 
     // ---------- secret folder ----------
 
-    /** Moves a phone file or folder into the secret folder (setting up a PIN first if needed). */
-    private fun moveToSecret(path: String) {
+    /** Moves phone files or folders into the secret folder (setting up a PIN first if needed). */
+    private fun moveToSecret(paths: List<String>) {
         withSecretPin {
             runFileOp {
                 val dir = Secret.dir(this)
-                val name = FileOps.uniqueFile(dir, File(path).name).name
-                FileOps.move(path, dir.path, name)
-                Stars.removed(path)
-                Index.apply(this, listOf(path), emptyList())
-                FileOps.notifyMedia(this, path) // so gallery apps drop it too
-                "moved to secret"
+                forEachItem(paths, "moved to secret") { path ->
+                    FileOps.move(path, dir.path, FileOps.uniqueFile(dir, File(path).name).name)
+                    Stars.removed(path)
+                }
             }
         }
     }
@@ -1031,18 +1204,30 @@ class MainActivity : Activity() {
     private fun waitText(seconds: Long) = if (seconds < 60) "${seconds}s" else "${(seconds + 59) / 60} min"
 
     /** Copies a PC file into the phone's Download folder. */
-    private fun saveToPhone(remotePath: String, name: String) {
+    private fun saveToPhone(remotePath: String, name: String) = saveToPhone(listOf(remotePath to name))
+
+    /** Copies PC files (path to name) into Download, one after another. */
+    private fun saveToPhone(items: List<Pair<String, String>>) {
         if (!hasFiles) { toast("Allow file access first"); return }
-        toast("saving $name…")
+        toast(if (items.size == 1) "saving ${items[0].second}…" else "saving ${itemCount(items.size)}…")
         withLocalNetwork {
             runFileOp {
-                val url = Remote.link(remotePath)
                 val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                val dest = FileOps.uniqueFile(downloads, name)
-                Remote.download(url, dest)
-                Index.apply(this, emptyList(), listOf(dest))
-                FileOps.notifyMedia(this, dest.path)
-                "saved to " + Format.place(dest.path)
+                val saved = ArrayList<File>()
+                var firstError: IOException? = null
+                for ((remotePath, name) in items) try {
+                    val dest = FileOps.uniqueFile(downloads, name)
+                    Remote.download(Remote.link(remotePath), dest)
+                    saved += dest
+                } catch (e: IOException) {
+                    if (firstError == null) firstError = e
+                }
+                if (saved.isEmpty()) throw firstError ?: IOException("Nothing to save")
+                Index.apply(this, emptyList(), saved)
+                FileOps.notifyMedia(this, *saved.map { it.path }.toTypedArray())
+                val where = if (items.size == 1) Format.place(saved[0].path) else Format.place(downloads.path)
+                val what = if (items.size == 1) "saved to $where" else "${itemCount(saved.size)} saved to $where"
+                if (firstError == null) what else "$what  ·  ${items.size - saved.size} failed: ${firstError.message}"
             }
         }
     }
@@ -1083,9 +1268,10 @@ class MainActivity : Activity() {
 
     // ---------- back ----------
 
-    /** Back: clear the search, then go up a folder, then cancel a move, then leave the app. */
+    /** Back: end a selection, then clear the search, then go up a folder, then cancel a move, then leave the app. */
     private fun goBack() {
         when {
+            selected.isNotEmpty() -> endSelection()
             query.text.isNotEmpty() && moving == null -> query.setText("")
             loc != null -> up()
             moving != null -> { moving = null; refresh() }

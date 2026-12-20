@@ -13,6 +13,8 @@
     <string name="connect_pc">connect pc</string>
     <string name="new_folder">new folder</string>
     <string name="move_here">move here</string>
+    <string name="select_all">all</string>
+    <string name="select_actions">actions</string>
     <string name="pair_title">Connect to a PC</string>
     <string name="pair_help">Run Everythose Desktop on your PC. Its window shows the address and a 6-digit code. The phone must be on the same Wi-Fi.</string>
     <string name="pair_address_hint">PC address, e.g. 192.168.1.20:8787</string>

@@ -1,5 +1,7 @@
 package com.everythose.app
 
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -12,6 +14,9 @@ class ResultAdapter : BaseAdapter() {
 
     /** True while showing a folder's contents; false for search results. */
     var browsing = false
+
+    /** Whether the item with this star key is ticked in selection mode. */
+    var isSelected: (String) -> Boolean = { false }
 
     var result: SearchResult? = null
         set(value) { field = value; notifyDataSetChanged() }
@@ -36,6 +41,7 @@ class ResultAdapter : BaseAdapter() {
             }
         }
         bind(view, snap, i, detail)
+        markSelected(view, isSelected(Stars.keyOf(snap, i)))
         return view
     }
 
@@ -58,6 +64,23 @@ class ResultAdapter : BaseAdapter() {
             if (!isDir) h.ext.text = typeLabel(name)
             h.detail.text = detail
             h.detail.visibility = if (detail.isEmpty()) View.GONE else View.VISIBLE
+        }
+
+        /** A ticked row: solid badge with a check mark, and a grey background. Call after [bind]. */
+        private fun markSelected(view: View, on: Boolean) {
+            val h = view.tag as Holder
+            val c = view.context
+            if (on) {
+                h.icon.visibility = View.GONE
+                h.ext.visibility = View.VISIBLE
+                h.ext.text = "\u2713"
+            }
+            h.ext.textSize = if (on) 18f else 10f
+            h.ext.setTextColor(c.getColor(if (on) R.color.bg else R.color.fg))
+            (h.ext.parent as View).backgroundTintList =
+                if (on) ColorStateList.valueOf(c.getColor(R.color.fg)) else null
+            view.setBackgroundColor(if (on) c.getColor(R.color.surface) else Color.TRANSPARENT)
+            view.stateDescription = if (on) "selected" else null
         }
 
         /** "report.pdf" → "PDF"; no extension → "—". */
