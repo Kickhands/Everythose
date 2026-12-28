@@ -1,5 +1,6 @@
 // Everythose Desktop shares one folder on this PC with paired phones on the same Wi-Fi.
-// Phones get a read-only view: they can list, search, stream and download, never change.
+// Phones can list, search, stream and download. If receiving is turned on, they can also add
+// new files to the Inbox folder. They can never change or delete anything.
 package main
 
 import (
@@ -15,7 +16,7 @@ import (
 	"time"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 func main() {
 	folder := flag.String("folder", "", `folder to share (default: %USERPROFILE%\Everythose)`)
@@ -72,6 +73,7 @@ func main() {
 		log.Fatalf("watching folder: %v", err)
 	}
 	app := &App{cfg: cfg, idx: idx, root: root, pair: &Pairing{}}
+	app.cleanUploads()
 
 	addr := net.JoinHostPort(*listen, strconv.Itoa(cfg.Port))
 	ln, err := net.Listen("tcp", addr)
@@ -87,7 +89,12 @@ func main() {
 	dash := fmt.Sprintf("http://127.0.0.1:%d/", cfg.Port)
 	code, _ := app.pair.Current()
 	fmt.Printf("Everythose Desktop %s\n", version)
-	fmt.Printf("  Sharing:    %s (read-only for phones)\n", cfg.Folder)
+	fmt.Printf("  Sharing:    %s\n", cfg.Folder)
+	if cfg.UploadsAllowed() {
+		fmt.Printf("  Receiving:  on, files from phones go to %s\n", filepath.Join(cfg.Folder, inboxDir))
+	} else {
+		fmt.Println("  Receiving:  off (turn it on in the dashboard)")
+	}
 	fmt.Printf("  Dashboard:  %s\n", dash)
 	if *listen == "0.0.0.0" {
 		for _, a := range lanAddresses() {

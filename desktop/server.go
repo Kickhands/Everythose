@@ -44,6 +44,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /api/pair", a.handlePair)
 	mux.HandleFunc("GET /api/index", a.phoneAuth(a.handleIndex))
 	mux.HandleFunc("GET /api/link", a.phoneAuth(a.handleLink))
+	mux.HandleFunc("GET /api/upload", a.phoneAuth(a.handleUploadCheck))
+	mux.HandleFunc("POST /api/upload", a.phoneAuth(a.handleUpload))
 	mux.HandleFunc("GET /dl", a.handleDownload) // authorized by its signature
 
 	// Dashboard: this PC only.
@@ -52,6 +54,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /admin/qr.png", a.adminOnly(a.handleQR))
 	mux.HandleFunc("POST /admin/newcode", a.adminOnly(a.handleNewCode))
 	mux.HandleFunc("POST /admin/pause", a.adminOnly(a.handlePause))
+	mux.HandleFunc("POST /admin/uploads", a.adminOnly(a.handleUploads))
 	mux.HandleFunc("POST /admin/revoke", a.adminOnly(a.handleRevoke))
 	mux.HandleFunc("POST /admin/openfolder", a.adminOnly(a.handleOpenFolder))
 	return mux
@@ -235,11 +238,11 @@ func (a *App) handleDownload(w http.ResponseWriter, r *http.Request) {
 // ---------- dashboard (this PC only) ----------
 
 // adminOnly allows only requests from this PC to the dashboard's own address.
-// - remote must be loopback (phones on the network can never reach it);
-// - Host must be localhost (defeats DNS rebinding; the Android emulator, which
-//   reaches the PC as 10.0.2.2, is also refused);
-// - POSTs must carry a custom header, which other websites cannot send without
-//   a CORS preflight that this server never approves.
+//   - remote must be loopback (phones on the network can never reach it);
+//   - Host must be localhost (defeats DNS rebinding; the Android emulator, which
+//     reaches the PC as 10.0.2.2, is also refused);
+//   - POSTs must carry a custom header, which other websites cannot send without
+//     a CORS preflight that this server never approves.
 func (a *App) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -329,7 +332,7 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 		devs = append(devs, dev{d.ID, d.Name, d.Created.UnixMilli(), d.LastSeen.UnixMilli()})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"name": name, "folder": folder, "port": port, "paused": paused,
+		"name": name, "folder": folder, "port": port, "paused": paused, "uploads": a.cfg.UploadsAllowed(),
 		"addresses": lanAddresses(), "code": code, "expiresIn": int(time.Until(expires).Seconds()),
 		"files": count, "devices": devs, "version": version,
 	})
@@ -360,6 +363,21 @@ func (a *App) handlePause(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.cfg.SetPaused(req.Paused); err != nil {
+		errJSON(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (a *App) handleUploads(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req); err != nil {
+		errJSON(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	if err := a.cfg.SetUploads(req.Enabled); err != nil {
 		errJSON(w, http.StatusInternalServerError, err.Error())
 		return
 	}

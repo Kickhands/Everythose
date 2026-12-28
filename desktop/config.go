@@ -31,6 +31,7 @@ type Config struct {
 	Folder   string   `json:"folder"`
 	Port     int      `json:"port"`
 	Paused   bool     `json:"paused"`
+	Uploads  bool     `json:"uploads"` // phones may send files to the inbox; off until turned on
 	LinkKey  string   `json:"linkKey"` // HMAC key for signed download links
 	Devices  []Device `json:"devices"`
 }
@@ -103,6 +104,19 @@ func (c *Config) SetPaused(p bool) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.Paused = p
+	return c.saveLocked()
+}
+
+func (c *Config) UploadsAllowed() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Uploads
+}
+
+func (c *Config) SetUploads(on bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.Uploads = on
 	return c.saveLocked()
 }
 

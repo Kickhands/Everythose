@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -120,13 +121,7 @@ class MainActivity : Activity() {
 
     /** Applies the theme chosen in settings (system / light / dark) before any view is made. */
     override fun attachBaseContext(newBase: Context) {
-        val mode = Theme.get(newBase)
-        if (mode == Theme.SYSTEM) return super.attachBaseContext(newBase)
-        val cfg = android.content.res.Configuration(newBase.resources.configuration)
-        val night = if (mode == Theme.DARK) android.content.res.Configuration.UI_MODE_NIGHT_YES
-            else android.content.res.Configuration.UI_MODE_NIGHT_NO
-        cfg.uiMode = (cfg.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK.inv()) or night
-        super.attachBaseContext(newBase.createConfigurationContext(cfg))
+        super.attachBaseContext(Theme.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -700,6 +695,7 @@ class MainActivity : Activity() {
             actions += "open" to { if (p.dir) openFolder(p) else openFile(p, false) }
             if (!p.dir) actions += "share" to { openFile(p, true) }
             actions += "rename" to { askRename(p.path) }
+            if (!p.dir && !isSecret(p.path) && Remote.server != null) actions += "send to pc" to { sendToPc(listOf(p.path)) }
             if (isSecret(p.path)) {
                 actions += "move out" to { startMove(listOf(p.path)) }
             } else {
@@ -793,6 +789,9 @@ class MainActivity : Activity() {
         }
         if (local) {
             if (noFolders) actions += "share" to { shareLocal(items.map { it.path }); endSelection() }
+            if (noFolders && !secret && Remote.server != null) {
+                actions += "send to pc" to { endSelection(); sendToPc(items.map { it.path }) }
+            }
             actions += (if (secret) "move out" else "move") to { endSelection(); startMove(paths) }
             if (!secret) actions += "move to secret" to { endSelection(); moveToSecret(paths) }
             actions += "delete" to { askDeleteSeveral(paths) }
@@ -844,7 +843,8 @@ class MainActivity : Activity() {
         send.clipData = ClipData.newRawUri(null, uris[0]).apply {
             for (u in uris.drop(1)) addItem(ClipData.Item(u))
         }
-        startActivity(Intent.createChooser(send, itemCount(paths.size)))
+        startActivity(Intent.createChooser(send, itemCount(paths.size))
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, ShareActivity::class.java))))
     }
 
     // ---------- file actions ----------
@@ -1203,6 +1203,11 @@ class MainActivity : Activity() {
 
     private fun waitText(seconds: Long) = if (seconds < 60) "${seconds}s" else "${(seconds + 59) / 60} min"
 
+    /** Sends phone files to the PC's inbox folder. */
+    private fun sendToPc(paths: List<String>) {
+        withLocalNetwork { Sender.send(this, paths.map { Sender.ofFile(it) }) { toastLong(it) } }
+    }
+
     /** Copies a PC file into the phone's Download folder. */
     private fun saveToPhone(remotePath: String, name: String) = saveToPhone(listOf(remotePath to name))
 
@@ -1299,7 +1304,8 @@ class MainActivity : Activity() {
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             send.clipData = ClipData.newRawUri(name, uri)
-            startActivity(Intent.createChooser(send, name))
+            startActivity(Intent.createChooser(send, name)
+                .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, ShareActivity::class.java))))
             return
         }
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1423,7 +1429,7 @@ class MainActivity : Activity() {
         }
         AlertDialog.Builder(this)
             .setTitle(s.name)
-            .setMessage("${s.address}\n\n$stateText\n\nPC files are read-only on this phone.")
+            .setMessage("${s.address}\n\n$stateText\n\nFiles you send go to its Inbox folder. This phone can't change or delete files on the PC.")
             .setPositiveButton(R.string.close, null)
             .setNegativeButton(R.string.disconnect) { _, _ ->
                 Remote.disconnect(this)
@@ -1474,5 +1480,6 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun toastLong(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 }

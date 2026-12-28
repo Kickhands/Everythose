@@ -98,6 +98,12 @@
     </section>
 
     <section class="card full">
+      <h2>Receive files from phones</h2>
+      <p class="muted" id="uploadsText" style="margin-top:0"></p>
+      <button id="uploads"></button>
+    </section>
+
+    <section class="card full">
       <h2>Paired phones</h2>
       <ul id="devices"></ul>
       <p id="nodevices" class="muted" style="margin:0">No phones paired yet.</p>
@@ -145,6 +151,13 @@
     const pause = document.getElementById("pause");
     pause.textContent = s.paused ? "Resume sharing" : "Pause sharing";
 
+    document.getElementById("uploadsText").textContent = s.uploads
+      ? "On. Paired phones can send files to the Inbox folder inside your shared folder. They can't change or delete anything."
+      : "Off. Phones can only read the shared folder. Turn this on to send files from your phone to this PC.";
+    const up = document.getElementById("uploads");
+    up.textContent = s.uploads ? "Stop receiving files" : "Turn on receiving";
+    up.className = s.uploads ? "" : "primary";
+
     const list = document.getElementById("devices");
     list.replaceChildren();
     for (const d of s.devices) {
@@ -183,6 +196,7 @@
   document.getElementById("newcode").onclick = () => post("/admin/newcode");
   document.getElementById("open").onclick = () => post("/admin/openfolder");
   document.getElementById("pause").onclick = () => post("/admin/pause", { paused: !state.paused });
+  document.getElementById("uploads").onclick = () => post("/admin/uploads", { enabled: !state.uploads });
   refresh();
   setInterval(refresh, 2000);
 </script>

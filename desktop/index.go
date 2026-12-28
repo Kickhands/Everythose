@@ -10,6 +10,7 @@ import (
 	"log"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -108,6 +109,9 @@ func (ix *Index) scan() {
 		}
 		if p == ix.folder {
 			return nil
+		}
+		if strings.HasPrefix(d.Name(), partPrefix) {
+			return nil // a phone is still sending this file
 		}
 		info, err := d.Info()
 		if err != nil {

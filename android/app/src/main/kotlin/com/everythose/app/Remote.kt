@@ -212,6 +212,68 @@ object Remote {
         return s.base + json.getString("url")
     }
 
+    /** The PC won't take files at all right now, so trying the next one is pointless. */
+    class Refused(message: String) : IOException(message)
+
+    private fun refusal(status: Int): Refused? = when (status) {
+        401 -> Refused("this phone was removed on the pc")
+        403 -> Refused("turn on \"receive files\" in Everythose Desktop first")
+        404, 405 -> Refused("update Everythose Desktop to send files")
+        503 -> Refused("sharing is paused on the pc")
+        else -> null
+    }
+
+    /** Throws [Refused] with a reason if the PC doesn't accept files. Blocking. */
+    fun checkCanSend() {
+        val s = server ?: throw Refused("no pc connected")
+        val conn = open("${s.base}/api/upload", s.token)
+        try {
+            val status = conn.responseCode
+            if (status != 200) throw refusal(status) ?: Refused("the pc answered $status")
+        } catch (e: Refused) {
+            throw e
+        } catch (e: IOException) {
+            throw Refused("can't reach the pc")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** Sends one file to the PC's inbox. [progress] gets the bytes sent so far and may throw to stop. Blocking. */
+    fun send(item: Sender.Item, progress: (Long) -> Unit) {
+        val s = server ?: throw Refused("no pc connected")
+        val name = java.net.URLEncoder.encode(item.name, "UTF-8")
+        item.open().use { input ->
+            val conn = open("${s.base}/api/upload?name=$name&mtime=${item.mtime}", s.token)
+            try {
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.readTimeout = 60_000
+                conn.setRequestProperty("Content-Type", "application/octet-stream")
+                // Chunked, so a file whose size is unknown or changes while sending still arrives correctly,
+                // and nothing is held in memory.
+                conn.setChunkedStreamingMode(64 * 1024)
+                // Closed only after the last byte: closing early would end the upload normally, and the
+                // PC would keep half a file. On any error, disconnect() below cuts it off instead.
+                val out = conn.outputStream
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                while (true) {
+                    progress(done)
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                }
+                out.close()
+                val status = conn.responseCode
+                if (status != 200) throw refusal(status) ?: IOException("the pc couldn't save ${item.name}")
+            } finally {
+                conn.disconnect()
+            }
+        }
+    }
+
     /** Downloads [url] to [dest] (written to a temp file first, so a failed download leaves nothing). Blocking. */
     fun download(url: String, dest: File) {
         val conn = open(url, null)

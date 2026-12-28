@@ -41,6 +41,22 @@
             </intent-filter>
         </activity>
 
+        <!-- "send to pc" in the share menu of other apps. Asks before sending anything. -->
+        <activity
+            android:name=".ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/send_to_pc"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/ShareTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Hands single files to other apps (open/share) with a temporary read grant. Not exported. -->
         <provider
             android:name=".FilesProvider"
