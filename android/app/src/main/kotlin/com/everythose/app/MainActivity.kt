@@ -86,6 +86,7 @@ class MainActivity : Activity() {
     private lateinit var pathRow: View
     private lateinit var statusRow: View
     private lateinit var home: View
+    private lateinit var pull: PullRefreshLayout
     private lateinit var homeContent: LinearLayout
     private val adapter = ResultAdapter()
     private val main = Handler(Looper.getMainLooper())
@@ -152,6 +153,7 @@ class MainActivity : Activity() {
         pathRow = findViewById(R.id.path_row)
         statusRow = findViewById(R.id.status_row)
         home = findViewById(R.id.home)
+        pull = findViewById(R.id.pull)
         homeContent = findViewById(R.id.home_content)
         scopeViews = mapOf(
             Scope.PHONE to findViewById(R.id.scope_phone),
@@ -192,6 +194,7 @@ class MainActivity : Activity() {
         }
 
         findViewById<View>(R.id.settings_button).setOnClickListener { showSettings() }
+        pull.onRefresh = { pullRefresh() }
         rescanButton.setOnClickListener { Index.rescan(this) }
         pcButton.setOnClickListener { if (Remote.server == null) showPairDialog() else showPcDialog() }
         pathView.setOnClickListener { if (query.text.isEmpty()) up() }
@@ -313,6 +316,23 @@ class MainActivity : Activity() {
         updateBackCallback()
 
         if (searching) runSearch() else browse()
+    }
+
+    /** Pulled down: scan the phone again and ask the PC for changes, whichever of them is on screen. */
+    private fun pullRefresh() {
+        val since = android.os.SystemClock.uptimeMillis()
+        var waiting = 1
+        val done = {
+            if (--waiting == 0) {
+                refresh()
+                // A scan can take a blink; keep the ring long enough to see that something happened.
+                val left = 500 - (android.os.SystemClock.uptimeMillis() - since)
+                main.postDelayed({ pull.finish() }, left.coerceAtLeast(0))
+            }
+        }
+        if (hasFiles && scope != Scope.PC) { waiting++; Index.rescan(this, done) }
+        if (Remote.server != null && scope != Scope.PHONE) { waiting++; Remote.refresh(done) }
+        done()
     }
 
     private fun isSecret(path: String?) = path != null && (path == secretPath || path.startsWith("$secretPath/"))

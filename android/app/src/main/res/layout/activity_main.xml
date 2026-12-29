@@ -155,29 +155,35 @@
                 android:text="@string/rescan" />
         </LinearLayout>
 
-        <!-- Home: storage card, folder cards, recent files (filled in from code) -->
-        <ScrollView
-            android:id="@+id/home"
+        <!-- Pull down on either of these to refresh -->
+        <com.everythose.app.PullRefreshLayout
+            android:id="@+id/pull"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <LinearLayout
-                android:id="@+id/home_content"
+            <!-- Home: storage card, folder cards, recent files (filled in from code) -->
+            <ScrollView
+                android:id="@+id/home"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingBottom="24dp" />
-        </ScrollView>
+                android:layout_height="match_parent">
 
-        <ListView
-            android:id="@+id/list"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:divider="@null"
-            android:dividerHeight="0dp"
-            android:fastScrollEnabled="true" />
+                <LinearLayout
+                    android:id="@+id/home_content"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingBottom="24dp" />
+            </ScrollView>
+
+            <ListView
+                android:id="@+id/list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:divider="@null"
+                android:dividerHeight="0dp"
+                android:fastScrollEnabled="true" />
+        </com.everythose.app.PullRefreshLayout>
 
         <!-- Selection mode: "3 selected ...... cancel   all   actions" -->
         <LinearLayout

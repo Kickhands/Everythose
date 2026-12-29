@@ -10,8 +10,8 @@ android {
         applicationId = "com.everythose.app"
         minSdk = 30 // Android 11: "All files access" exists from here on
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.5.0"
+        versionCode = 8
+        versionName = "0.5.1"
     }
 
     buildTypes {

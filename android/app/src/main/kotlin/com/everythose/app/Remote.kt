@@ -124,6 +124,11 @@ object Remote {
         io.execute { refreshNow() }
     }
 
+    /** The same, then calls [done] on the main thread, whether or not the PC answered. */
+    fun refresh(done: () -> Unit) {
+        io.execute { refreshNow(); main.post(done) }
+    }
+
     private fun refreshNow() {
         val s = server ?: return
         if (!refreshing.compareAndSet(false, true)) return

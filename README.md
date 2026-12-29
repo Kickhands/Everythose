@@ -28,6 +28,7 @@ Install steps are on the release page.
 - Search filters: `ext:pdf`, `size:>10mb`, `folder:`, `file:`, `"exact phrase"`, `!exclude`, `/part/of/path`, `hidden:`.
 - Light file manager: browse folders, open, share, rename, move, new folder, delete (always asks first), star files.
 - Select several files at once: long-press one, choose select, tap the others, then share, star, move, delete or hide them together.
+- Pull down on any list to refresh it.
 - Send files to your PC: long-press a file (or select several) and choose send to pc, or pick "send to pc" in any app's share menu. They land in the Inbox folder on the PC.
 - Secret folder: move files into it and open it with a 6-digit PIN. It lives in the app's private storage, so other apps and file managers can't see it, and it never shows up in search. Screenshots are blocked while it's open.
 - Settings: choose light, dark, or the same theme as your phone; check for updates; link to the source code.

@@ -43,9 +43,13 @@ object Index {
     }
 
     fun rescan(context: Context) {
-        if (scanning) return
+        if (!scanning) rescan(context) {}
+    }
+
+    /** Scans again even if a scan is running (it may have passed a new file already), then calls [done]. */
+    fun rescan(context: Context, done: () -> Unit) {
         val app = context.applicationContext
-        io.execute { scanNow(app) }
+        io.execute { scanNow(app); main.post(done) }
     }
 
     private fun scanNow(app: Context) {
